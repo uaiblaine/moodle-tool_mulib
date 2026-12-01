@@ -12,9 +12,9 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { mountReactApp } from "@moodle/lms/core/mount";
-import { getString } from "@moodle/lms/core/stringUtils";
-import { normalise } from "../datetimeapi";
-import DateTimePicker from "../datetimepicker";
+import { normalise, readComponents } from "../../date/api";
+import { rememberDate } from "../../date/recent";
+import DatePicker, { getPickerStrings } from "../../date/panel";
 import NativeElement from "../native";
 class datetime_default extends NativeElement {
   static {
@@ -54,12 +54,14 @@ class datetime_default extends NativeElement {
     input.insertAdjacentElement("beforebegin", carrier);
     this.carrier = carrier;
     input.addEventListener("input", () => {
+      this.markEmpty();
       carrier.value = input.value;
       this.invalid = false;
     });
     input.addEventListener("change", () => {
       void this.applyText(input.value);
     });
+    this.markEmpty();
     void this.mountPicker();
   }
   /**
@@ -98,9 +100,16 @@ class datetime_default extends NativeElement {
    */
   syncUI() {
     super.syncUI();
+    this.markEmpty();
     if (this.strings && this.pickerDisabled !== this.state.disabled) {
       this.renderPicker();
     }
+  }
+  /**
+   * Mark empty values, the clear button is hidden for them.
+   */
+  markEmpty() {
+    this.wrapper.querySelector(".muform-datetime")?.classList.toggle("muform-datetime-empty", !this.input?.value);
   }
   /**
    * Unmount the picker.
@@ -124,6 +133,7 @@ class datetime_default extends NativeElement {
       input.value = answer.text;
       carrier.value = answer.timestamp === null ? "" : String(answer.timestamp);
       this.invalid = false;
+      rememberDate(answer.text, answer.components);
     } else {
       input.value = text;
       carrier.value = text;
@@ -134,6 +144,7 @@ class datetime_default extends NativeElement {
       this.state.errors = errors;
       this.syncUI();
     }
+    this.markEmpty();
     this.emitChange();
   }
   /**
@@ -144,19 +155,7 @@ class datetime_default extends NativeElement {
     if (!span) {
       return;
     }
-    const [pick, today, clear, apply, hour, minute, monthprev, monthnext, yearprev, yearnext] = await Promise.all([
-      getString("muform_pickdatetime", "tool_mulib"),
-      getString("muform_today", "tool_mulib"),
-      getString("muform_clear", "tool_mulib"),
-      getString("muform_apply", "tool_mulib"),
-      getString("muform_hour", "tool_mulib"),
-      getString("muform_minute", "tool_mulib"),
-      getString("muform_monthprev", "tool_mulib"),
-      getString("muform_monthnext", "tool_mulib"),
-      getString("muform_yearprev", "tool_mulib"),
-      getString("muform_yearnext", "tool_mulib")
-    ]);
-    this.strings = { pick, today, clear, apply, hour, minute, monthprev, monthnext, yearprev, yearnext };
+    this.strings = await getPickerStrings();
     this.renderPicker();
   }
   /**
@@ -169,14 +168,20 @@ class datetime_default extends NativeElement {
     }
     this.unmountPicker?.();
     this.pickerDisabled = this.state.disabled;
-    this.unmountPicker = mountReactApp(span, DateTimePicker, {
-      input: this.input,
+    const { input } = this;
+    this.unmountPicker = mountReactApp(span, DatePicker, {
+      getValue: /* @__PURE__ */ __name(() => readComponents(input), "getValue"),
+      timezone: input.dataset.muformDatetimeTimezone ?? "",
+      defaultHour: Number(input.dataset.muformDatetimeDefaulthour) || 0,
+      defaultMinute: Number(input.dataset.muformDatetimeDefaultminute) || 0,
       step: Number(span.dataset.muformDatetimeStep) || 5,
       firstDay: span.dataset.muformDatetimeFirstday === void 0 ? null : Number(span.dataset.muformDatetimeFirstday),
       hour12: span.dataset.muformDatetimeHour12 === "1",
       disabled: this.state.disabled,
       strings: this.strings,
-      apply: /* @__PURE__ */ __name((text) => this.applyText(text), "apply")
+      apply: /* @__PURE__ */ __name((text) => this.applyText(text), "apply"),
+      clearable: span.dataset.muformDatetimeClearable === "1",
+      title: this.wrapper.querySelector(`#${CSS.escape(input.id)}_label`)?.textContent?.trim() || void 0
     }, { id: `muform-datetime-${this.name}` });
   }
 }
