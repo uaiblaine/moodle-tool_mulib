@@ -26,9 +26,9 @@
  */
 
 import {mountReactApp} from '@moodle/lms/core/mount';
-import {getString} from '@moodle/lms/core/stringUtils';
-import {normalise} from '../datetimeapi';
-import DateTimePicker, {type PickerStrings} from '../datetimepicker';
+import {normalise, readComponents} from '../../date/api';
+import {rememberDate} from '../../date/recent';
+import DatePicker, {getPickerStrings, type PickerStrings} from '../../date/panel';
 import NativeElement from '../native';
 import type {FormApi, Value} from '../types';
 
@@ -76,6 +76,7 @@ export default class extends NativeElement {
 
         // Until the server answers the raw text is submitted, the server parses it the same way.
         input.addEventListener('input', () => {
+            this.markEmpty();
             carrier.value = input.value;
             this.invalid = false;
         });
@@ -83,6 +84,7 @@ export default class extends NativeElement {
             void this.applyText(input.value);
         });
 
+        this.markEmpty();
         void this.mountPicker();
     }
 
@@ -125,9 +127,17 @@ export default class extends NativeElement {
      */
     override syncUI(): void {
         super.syncUI();
+        this.markEmpty();
         if (this.strings && this.pickerDisabled !== this.state.disabled) {
             this.renderPicker();
         }
+    }
+
+    /**
+     * Mark empty values, the clear button is hidden for them.
+     */
+    private markEmpty(): void {
+        this.wrapper.querySelector('.muform-datetime')?.classList.toggle('muform-datetime-empty', !this.input?.value);
     }
 
     /**
@@ -153,6 +163,7 @@ export default class extends NativeElement {
             input.value = answer.text;
             carrier.value = answer.timestamp === null ? '' : String(answer.timestamp);
             this.invalid = false;
+            rememberDate(answer.text, answer.components);
         } else {
             input.value = text;
             carrier.value = text;
@@ -164,6 +175,7 @@ export default class extends NativeElement {
             this.state.errors = errors;
             this.syncUI();
         }
+        this.markEmpty();
         this.emitChange();
     }
 
@@ -175,19 +187,7 @@ export default class extends NativeElement {
         if (!span) {
             return;
         }
-        const [pick, today, clear, apply, hour, minute, monthprev, monthnext, yearprev, yearnext] = await Promise.all([
-            getString('muform_pickdatetime', 'tool_mulib'),
-            getString('muform_today', 'tool_mulib'),
-            getString('muform_clear', 'tool_mulib'),
-            getString('muform_apply', 'tool_mulib'),
-            getString('muform_hour', 'tool_mulib'),
-            getString('muform_minute', 'tool_mulib'),
-            getString('muform_monthprev', 'tool_mulib'),
-            getString('muform_monthnext', 'tool_mulib'),
-            getString('muform_yearprev', 'tool_mulib'),
-            getString('muform_yearnext', 'tool_mulib'),
-        ]);
-        this.strings = {pick, today, clear, apply, hour, minute, monthprev, monthnext, yearprev, yearnext};
+        this.strings = await getPickerStrings();
         this.renderPicker();
     }
 
@@ -201,14 +201,20 @@ export default class extends NativeElement {
         }
         this.unmountPicker?.();
         this.pickerDisabled = this.state.disabled;
-        this.unmountPicker = mountReactApp(span, DateTimePicker, {
-            input: this.input,
+        const {input} = this;
+        this.unmountPicker = mountReactApp(span, DatePicker, {
+            getValue: () => readComponents(input),
+            timezone: input.dataset.muformDatetimeTimezone ?? '',
+            defaultHour: Number(input.dataset.muformDatetimeDefaulthour) || 0,
+            defaultMinute: Number(input.dataset.muformDatetimeDefaultminute) || 0,
             step: Number(span.dataset.muformDatetimeStep) || 5,
             firstDay: span.dataset.muformDatetimeFirstday === undefined ? null : Number(span.dataset.muformDatetimeFirstday),
             hour12: span.dataset.muformDatetimeHour12 === '1',
             disabled: this.state.disabled,
             strings: this.strings,
             apply: (text: string) => this.applyText(text),
+            clearable: span.dataset.muformDatetimeClearable === '1',
+            title: this.wrapper.querySelector(`#${CSS.escape(input.id)}_label`)?.textContent?.trim() || undefined,
         }, {id: `muform-datetime-${this.name}`});
     }
 }

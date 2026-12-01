@@ -40,20 +40,21 @@ $handler->render($form);
   `label_value()` and `validate()` or `validate_value()` decide what may be selected. Reuse the traits in
   `classes/muform/util/autocomplete/`: `user_trait`, `course_trait`, `category_context_trait`, and
   `local\search_util` for search SQL and user labels. Tags use a `<component>\muform\tagarea\*` class the same way.
-- Pickers (`picker`, `pickermany`): selected values are pills, a button opens a family panel (React) over the
-  right half of the screen. A family is an abstract `tool_mulib\muform\picker\base` subclass, a panel module
-  and the family's own endpoints (`base::require_browser_session()`, `<family base>::instantiate()`); values
-  are opaque strings like autocomplete values; `are_allowed($values)` of a source re-checks values in form
-  `validation()`. See "Picker" in `docs/muform.md`.
-- User pickers: `userpicker`/`userpickermany` elements with a source in `<component>\muform\userpicker\*` extending
-  `tool_mulib\muform\userpicker\base` (`get_context()`, optional `get_candidates_sql()`/`get_selected_sql()` on alias `u`,
+- Pickers (`tool_mulib\picker`, independent of forms): a family panel (React) over the right half of the screen,
+  opened by muform elements (`picker`, `pickermany`: selected values are pills) or by any UI with `openPanel()` from
+  `tool_mulib/picker/panel` (report filters). A family is an abstract `tool_mulib\picker\base` subclass with sources
+  in `<component>\picker\<family>\*`, a panel module and the family's own endpoints
+  (`base::require_browser_session()`, `<family base>::instantiate()`); values are opaque strings like autocomplete
+  values; `are_allowed($values)` of a source re-checks values in form `validation()`. See `docs/picker.md`.
+- User pickers: `userpicker`/`userpickermany` elements with a source in `<component>\picker\user\*` extending
+  `tool_mulib\picker\user\base` (`get_context()`, optional `get_candidates_sql()`/`get_selected_sql()` on alias `u`,
   `allow_suspended_users()`); a panel with identity columns (`showuseridentity`) and paging, tenant rules apply.
   Filter pills above the list: pinned "Active: Yes" hides suspended users by default, "Cohort" filters by membership
   of cohorts whose members the user may list; sources add `picker\filter::boolean()`, `filter::select()` and
   `filter::autocomplete()` (values searched in an autocomplete source) with optional default values and `set_pinned()` in `get_filters()`;
-  other picker families reuse them with `picker\filter_set` and the `tool_mulib/muform/pickerfilters` component.
-- Cohort pickers: `cohortpicker`/`cohortpickermany` elements with a source in `<component>\muform\cohortpicker\*` extending
-  `tool_mulib\muform\cohortpicker\base` (`get_context()`, optional `get_current_cohortids()`, `get_excluded_cohortids()`,
+  other picker families reuse them with `picker\filter_set` and the `tool_mulib/picker/filters` component.
+- Cohort pickers: `cohortpicker`/`cohortpickermany` elements with a source in `<component>\picker\cohort\*` extending
+  `tool_mulib\picker\cohort\base` (`get_context()`, optional `get_current_cohortids()`, `get_excluded_cohortids()`,
   `get_restriction_sql()`); the panel shows cohorts in the tree of course categories, a search keeps found cohorts
   in their branch. The base offers cohorts the user may use (`cohort_util::get_use_sql()`), tenant rules apply; forms
   that reveal members of picked cohorts add `cohort_util::get_view_members_sql()` in `get_restriction_sql()`.
@@ -64,6 +65,13 @@ $handler->render($form);
   values that were not validated, valid data never skips a stage. Custom fields: the `customfields` element.
 - Sessions and events with start and end: one `datetimerange` element (text `2026-11-06 23:30 – 01:30 +1`,
   value `['start' => int, 'end' => int]`, at most 24 hours, `set_default_duration()`), not two `datetime` elements.
+- Forms opened with initial values: `dialog.open({..., data: {users: '1,2,3'}})` posts them with sesskey in the
+  first request (not a submission), the script reads them with `muform\util\initial_values::get_ids($name, $max)`
+  and uses them as element defaults; the form validates them again on submit. Dialog sizes sm, lg, xl, xxl.
+- Dates (`local\date_util`, `tool_mulib/date/*`, independent of forms): typed text normalised by the server,
+  a calendar button opens the date panel over the right half of the screen (`openDatePanel()`: single date and
+  time, or a range of at most a day). React code outside of muform forms uses `tool_mulib/date/input`
+  (timestamp value, settings from `date_util::get_picker_settings()`), never native date inputs. See `docs/date.md`.
 - Behat: `I set the following muform fields [in the "dialog[open]" "css_element"]:` and
   `the following muform fields [...] match:`, first column is the element name or its exact label.
 
@@ -74,6 +82,8 @@ Each of these cost a debugging round when the plugins were migrated from moodlef
 - `$PAGE->url` must be the handler script itself with the parameters it reads, because muform posts to
   it. Legacy forms posted to `qualified_me()`, so wrong `set_url()` calls were harmless before. Check every
   converted page. With `admin_externalpage_setup()` pass the real URL as `$actualurl`.
+- Configure elements completely before `$form->add()`, it returns nothing on purpose: adding an element
+  to the form may block further changes of it.
 - Hidden `id` elements are not needed: take ids from the page parameters in the handler
   (`$data->id = $record->id;`), never from submitted data.
 - Option labels (`select`, `radios`, `checkboxes`) must be strings: convert `lang_string` with
@@ -156,15 +166,6 @@ if ($actions->has_items()) {
   with tags or 100 and more characters, using their beginning as the short text; shorter plain text, also as one
   editor paragraph, is printed whole. `expandable_text::is_empty($html)` detects editor content without text and media
   (empty paragraphs, `&nbsp;`) - use it when storing descriptions as NULL.
-- `output\report_filter_bar` + `output\report_pager` - filter bar with pinned filters above and pager with record
-  count and download menu below system reports. Read `docs/reportbuilder.md` before adding a report, changing its
-  filters or writing Behat for it.
-
-```php
-echo $OUTPUT->render(new report_filter_bar($report, pinned: ['program:fullname' => null, 'program:archived' => null]));
-echo $report->output();
-echo $OUTPUT->render(new report_pager($report));
-```
 
 ### Entity tabs (secondary navigation)
 
@@ -185,8 +186,9 @@ Capability: `tool/mulib:useextdb`.
 
 ## Development
 
-- In an mpd development VM (`/opt/mpd` exists) read `/opt/mpd/docs/moodle-agents.md` first: tools for
-  install, upgrade, backups, PHPUnit, Behat and code checks, and what `mpd reset` destroys.
+- In an mpd development VM (https://github.com/mutms/mpd, `/opt/mpd` exists) read
+  `/opt/mpd/docs/moodle-agents.md` first: tools for install, upgrade, backups, PHPUnit, Behat and code checks,
+  and what `mpd reset` destroys.
 - Namespaces: `tool_mulib\muform\` forms, `tool_mulib\local\` internal APIs, `tool_mulib\output\`
   renderables, `tool_mulib\route\` REST routes (muform endpoints are browser only).
 - JS lives in `js/esm/src` (TypeScript). Setup once in the Moodle root: `nvm install && npm install`.
@@ -204,5 +206,10 @@ Capability: `tool/mulib:useextdb`.
   `php admin/cli/purge_caches.php` after adding classes, `behat-init` after adding steps, `behat-util --enable`
   after adding a feature file (each site has its own `-init` and `-util`); fail dumps in the behat dataroot
   `behat_faildump`; scenario line paths need absolute file paths; summaries say "1 scenario" in singular.
+- Behat diagnostics for AI agents and developers (steps in `behat_tool_mulib`), files go to `diag/` in
+  `$CFG->behat_faildump_path`: `I save diagnostic screenshot "name"`, `I save diagnostic page content "name"`,
+  `I save diagnostics of ".css, .selector" elements as "name"` (JSON with rects, main computed styles and the topmost
+  element at each centre, `covered` reveals z-index problems). Combine with core `I change viewport size to "1280x800"`.
+  Add the steps temporarily to a scenario to check a UI change visually, then remove them again.
 - Never change license headers or `@copyright` tags of existing files. New files get
   `@copyright 2026 Petr Skoda`. Petr bumps versions and commits.

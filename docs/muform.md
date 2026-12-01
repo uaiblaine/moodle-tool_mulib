@@ -95,6 +95,10 @@ Add the submit button first, because browsers use the first submit button when E
 the button row, like "Delete row", are fine: with JavaScript, Enter in a text input always uses the
 submit button. If you want the submit button shown last, use the `buttons-reversed` template.
 
+In dialogs on large screens (at least 768×600px) the `buttons` row sticks to the bottom of the dialog while the
+form scrolls, with the "More" pill above it. Small screens keep the row at the end of the form. Rows with unusual
+content call `set_sticky(false)` to stay at the end of the form everywhere.
+
 ## Handling a form
 
 ```php
@@ -288,7 +292,8 @@ nothing gets rounded. Required means more than zero.
 do not work. The value is an ISO 8601 duration like `P1Y6M`, or `null`. Nothing is converted, 14
 months stay `P14M`.
 
-The date and interval code lives in `tool_mulib\muform\util\calendar`.
+The date and interval code lives in `tool_mulib\local\date_util`, the calendar and time lists open in the
+date panel, see [Dates](date.md).
 
 ### Secrets and shared keys
 
@@ -406,241 +411,25 @@ final class user_mapping_userid extends \tool_mulib\muform\autocomplete\base {
 A value without a label is rejected on submit, which is how permissions are enforced. When more than
 `get_maxitems()` options match, `search()` returns `null` and the user is asked to type more. The
 traits in `classes/muform/util/autocomplete/` cover users, courses and category contexts, and
-`tool_mulib\local\search_util` has the search SQL. Cohorts are selected with the [cohort picker](#cohort-picker),
+`tool_mulib\local\search_util` has the search SQL. Cohorts are selected with the [cohort picker](picker.md#cohort-picker),
 not with autocompletes. `site_users` offers all users of a context to users
 with `moodle/user:viewalldetails`.
 
-### Picker
+### Pickers
 
 `picker` picks one value, `pickermany` a list. Use them when typing part of a name is not enough to
-find the right item: users need columns, filters or a tree to see what they pick. For Moodle users use
-[User picker](#user-picker) elements, `picker` and `pickermany` are for picker families of plugins. Selected values
-are pills with a remove button. The button after them opens a panel over the right half of the
-screen, and the form stays visible on the left. The panel is a native modal `<dialog>` of its own, not
-a muform dialog, so it also works over forms in muform dialogs and wizards.
-
-Pickers come in families. A family is three things:
-
-- an abstract source base extending `tool_mulib\muform\picker\base`, with one subclass per usage;
-- a panel component (React), the default export of the module named by `get_panel()`;
-- the family's own endpoints that the panel talks to. Panels differ a lot (a paged search with filters,
-  a whole tree loaded at once), so tool_mulib has no generic picker endpoint.
-
-The source works like an autocomplete source. Its constructor takes plain ids and does the access
-control, and `get_args()` returns them. `labels()` returns label HTML for values that may be
-selected, and `validate()` can refuse a value with a reason - or `validate_value()` one value at a
-time, the same as in autocomplete sources. `get_panel_strings()` gives the panel
-its strings and must include `title`. One source serves both elements; the panel gets `multiple`
-as a prop.
+find the right item: users need columns, filters or a tree to see what they pick. Selected values
+are pills with a remove button, the button after them opens the panel of a picker family. The
+element takes a source of the family, the same source serves both elements:
 
 ```php
-namespace tool_x\local\categorypicker;
-
-abstract class base extends \tool_mulib\muform\picker\base {
-    final public function get_panel(): string {
-        return 'tool_x/categorypicker/panel';
-    }
-
-    final public function get_panel_strings(bool $multiple): array {
-        return ['title' => get_string($multiple ? 'categories' : 'category'), 'search' => get_string('search')];
-    }
-
-    // Shared labels(), the tree for the panel, ...
-}
-
-final class program_category extends base {
-    public function __construct(private int $programid) {
-        require_capability('tool/x:edit', program::get_context($programid));
-    }
-
-    public function get_args(): array {
-        return [$this->programid];
-    }
-}
-
 $form->add(new pickermany('categoryids', get_string('categories'), new program_category($programid)));
 ```
 
-Values are opaque strings of letters, digits and `_-.:@`, the same as autocomplete values, so ids
-and tokens such as `category:5` both work. Commas separate values in the browser. A value without a
-label is rejected on submit, which is how permissions are enforced. `are_allowed($values)` of a source
-tells if all the values may be selected; forms use it in `validation()` to check values again with a source
-created from submitted data, for example for a newly selected category.
-
-Family endpoints recreate the source from the class name and arguments sent by the browser. Call
-`base::require_browser_session()` first, then `instantiate()` on the family base: it accepts only
-instantiable subclasses of that base with scalar arguments, living in the namespace of the family base
-below any installed component (`tool_x\muform\somepicker\base` accepts `tool_y\muform\somepicker\abc`).
-
-```php
-$source = \tool_x\local\categorypicker\base::instantiate($body['source'], $body['args']);
-```
-
-The panel component gets `PickerPanelProps` from `tool_mulib/muform/pickerpanel`: `source`
-(`class` and `args`), `multiple`, `selected` (values already in the field, never offered again),
-`strings`, `onPick(items)` and `onClose()`. `onPick` returns the picked values with their label HTML,
-so the element never fetches labels itself. `openPanel()` from the same module opens a panel
-outside forms, for example in an editor that adds several items at once.
-
-### User picker
-
-`userpicker` picks one user, `userpickermany` a list. They are pickers with a panel for Moodle users:
-one page of users at a time with full names and the identity fields visible in the source context
-(`showuseridentity` and `moodle/site:viewuseridentity`), searching names and those fields. Use them
-instead of a user autocomplete when users need to see who they pick, for example when allocating users.
-
-The source says where the users are picked from, the same way as autocomplete sources. It extends
-`tool_mulib\muform\userpicker\base`, lives in `<component>\muform\userpicker\` and serves both elements.
-Deleted, unconfirmed and guest users are never offered and tenant rules apply, the same as in the user
-autocomplete. Values are user ids.
-
-```php
-namespace tool_muprog\muform\userpicker;
-
-final class source_manual_allocate_users extends \tool_mulib\muform\userpicker\base {
-    private context $context;
-
-    public function __construct(private readonly int $programid) {
-        $this->context = program::get_context($programid);
-        require_capability('tool/muprog:allocate', $this->context);
-    }
-
-    public function get_args(): array {
-        return [$this->programid];
-    }
-
-    protected function get_context(): context {
-        return $this->context;
-    }
-
-    protected function get_candidates_sql(): ?sql {
-        return new sql("NOT EXISTS (SELECT 'x' FROM {tool_muprog_allocation} pa
-                                     WHERE pa.userid = u.id AND pa.programid = :aprogid)", ['aprogid' => $this->programid]);
-    }
-}
-
-$form->add(new userpickermany('users', get_string('users'), new source_manual_allocate_users($programid)));
-```
-
-`get_candidates_sql()` limits who may be picked (all users by default), `get_selected_sql()` decides
-which stored values stay valid (the candidates by default), and `allow_suspended_users()` refuses
-suspended users when it returns false. `get_current_userids()` lists users of the edited item that
-stay valid as the current value whatever the candidates, selected and tenant rules say, for example
-the current supervisor of an edited relation; the search does not offer them. `site_users` offers all users of a context to users with
-`moodle/user:viewalldetails`. The search endpoint is `tool_mulib\route\api\muform\userpicker`.
-In Behat, table values are user ids, full names or identity field values such as emails; the filters are
-removed before a user is looked up, so suspended users are found too.
-
-Filters are pills below the search field that look and work like the report filter bar: a pill opens
-the editor of its value, the cross removes it, filters without a value are in "Add filter" and
-"Reset filters" returns to the default values. Every source that allows suspended users has the
-pinned "Active" filter, set to "Yes" when the panel opens, so suspended users are hidden until the
-filter is removed ("Active: Any") or changed to "No". The "Cohort" filter in "Add filter" lists members
-of one cohort: only cohorts whose members the current user may list are found, see
-`cohort_util::get_view_members_sql()`. Sources add their own filters in `get_filters()`:
-
-```php
-protected function get_filters(): array {
-    $filters = parent::get_filters();
-    $filters[] = filter::boolean(
-        'completed',
-        get_string('completed', 'tool_muprog'),
-        new sql("EXISTS (SELECT 'x' FROM {tool_muprog_allocation} ca WHERE ca.userid = u.id AND ca.timecompleted IS NOT NULL)"),
-        new sql("NOT EXISTS (SELECT 'x' FROM {tool_muprog_allocation} ca WHERE ca.userid = u.id AND ca.timecompleted IS NOT NULL)"),
-    );
-    $filters[] = filter::select(
-        'auth',
-        get_string('authentication'),
-        ['manual' => 'Manual accounts', 'oauth2' => 'OAuth 2'],
-        fn(string $value): sql => new sql('u.auth = :auth', ['auth' => $value]),
-    )->set_pinned();
-    return $filters;
-}
-```
-
-`tool_mulib\muform\picker\filter::boolean()` has Yes and No values, `filter::select()` a list of options
-with plain text labels (a search box is added for more than 10); conditions use table alias `u`. The
-last argument is the default value, without it the filter starts in "Add filter".
-`filter::autocomplete($key, $label, $source, $where)` is for values that cannot be listed: the editor searches
-an [autocomplete](#autocomplete) source through the autocomplete endpoint and only values known to `labels()`
-of the source are accepted, so the source is the access control of the filter values - the "Cohort" filter
-uses `tool_mulib\muform\autocomplete\member_cohorts`. `set_pinned()` keeps
-the pill in the bar when it has no value, as "Authentication: Any" (the second argument replaces "Any").
-Keys are unique in the source: lowercase letters, digits and underscores. Filters only narrow down the
-list of candidates, `validate()` and `get_selected_sql()` decide what may be stored.
-
-The filters are not specific to users, any picker family can have them:
-
-- the family base lets sources define `tool_mulib\muform\picker\filter` objects with conditions on its own table aliases;
-- the family endpoint creates `new filter_set($filters, filter_set::clean_values($body['filters'] ?? null))`,
-  adds `get_sqls()` to its query (or reads `get_value($key)`) and returns `export()` in the answer;
-- `get_panel_strings()` of the family adds `filter_set::get_panel_strings()`;
-- the panel renders `<Filters filters strings onChange onCancel />` from `tool_mulib/muform/pickerfilters` and
-  sends `filters` as an object of values by keys once the user changed one; until then the endpoint
-  applies the default values.
-
-### Cohort picker
-
-`cohortpicker` picks one cohort, `cohortpickermany` a list. The panel shows cohorts inside the tree of
-course categories they belong to: "System" and each category are headings, the cohorts are listed below
-their category. Only branches with cohorts are shown, and a search in names, ID numbers and descriptions
-keeps the found cohorts in their place of the tree, so cohorts with the same name can be told apart.
-At most 200 cohorts are listed, with more the panel asks to refine the search.
-
-The source extends `tool_mulib\muform\cohortpicker\base`, lives in `<component>\muform\cohortpicker\`
-and serves both elements. Values are cohort ids.
-
-The source does the access control of the edited item in its constructor, the base decides which cohorts
-are offered - the cohorts the current user may **use**, see `cohort_util::get_use_sql()`:
-
-| Cohort | May be picked |
-|---|---|
-| standard cohorts and cohorts of other plugins | visible cohorts, or `moodle/cohort:view` in the cohort context |
-| advanced cohorts of tool_mucohort (curated, rule-based) | the same, or an access record with "Use cohort" |
-
-With multi-tenancy cohorts of other tenants are not offered. Using a cohort does not include seeing its
-members, that is a separate and stricter permission, see `cohort_util::get_view_members_sql()`. A form that
-reveals members of the picked cohorts must require it too, the compare tool of tool_mucohort does it with
-`get_restriction_sql()` returning `cohort_util::get_view_members_sql('ch', (int)$USER->id)`. Both rules are
-described in the README of tool_mucohort.
-
-```php
-namespace tool_muprog\muform\cohortpicker;
-
-final class source_cohort_edit_cohortids extends \tool_mulib\muform\cohortpicker\base {
-    private context $context;
-
-    public function __construct(private readonly int $programid) {
-        $this->context = program::get_context($programid);
-        require_capability('tool/muprog:edit', $this->context);
-    }
-
-    public function get_args(): array {
-        return [$this->programid];
-    }
-
-    protected function get_context(): context {
-        return $this->context;
-    }
-
-    protected function get_current_cohortids(): array {
-        global $DB;
-        // Cohorts already allocated stay valid whatever changed since.
-        $source = $DB->get_record('tool_muprog_source', ['programid' => $this->programid, 'type' => 'cohort']);
-        return $source ? $DB->get_fieldset('tool_muprog_src_cohort', 'cohortid', ['sourceid' => $source->id]) : [];
-    }
-}
-
-$form->add(new cohortpickermany('cohortids', get_string('cohorts', 'cohort'), new source_cohort_edit_cohortids($programid)));
-```
-
-`get_context()` is the context of the edited item, tenant rules use it. `get_current_cohortids()` lists cohorts
-already used by the edited item, they stay valid as the current value; `get_excluded_cohortids()` lists cohorts
-that must never be picked, for example the edited cohort itself; `get_restriction_sql()` adds a condition cohorts
-must match to be picked (aliases `ch` for the cohort and `ctx` for its context), current cohorts are not affected.
-`context_cohorts` offers all cohorts the user may use for an item in a context. The search endpoint is
-`tool_mulib\route\api\muform\cohortpicker`.
-In Behat, table values are cohort names, ID numbers or ids.
+`userpicker`/`userpickermany` pick Moodle users and `cohortpicker`/`cohortpickermany` cohorts, with sources of the
+user and cohort picker families. A value without a label of the source is rejected on submit, which is how
+permissions are enforced; `are_allowed($values)` of a source checks values again in `validation()`.
+Families, sources, panels and endpoints are described in [Pickers](picker.md).
 
 ### Tags
 
@@ -683,10 +472,17 @@ error, use `set_default()` to preselect an option or `set_required(false)` to al
 Descriptions are plain text on purpose: the clickable card cannot contain links or other interactive
 content, and screen readers read the description as text.
 
-Cards are shown in two columns when the element is at least 48rem wide, such as in full page forms
-and `xl` dialogs on large screens, `lg` and smaller dialogs keep one column. The layout follows the
-width of the element, not the screen (CSS container query). Use `->set_max_columns(1)` when long
-descriptions do not read well side by side.
+Cards are shown in two columns when the element is at least 32rem wide and in three columns from
+50rem, such as in full page forms; narrow dialogs keep one column. The layout follows the width of
+the element, not the screen (CSS container query). Use `->set_max_columns(1)` or `(2)` when long
+descriptions do not read well side by side, `->set_min_column_width()` for short cards that fit
+more columns in narrow elements too.
+
+`->set_icons(['basic' => 'fa-solid fa-gun', 'special' => 'local_example:type_special'])` gives cards a
+big decorative icon above the title and moves the check box or radio to the top right corner, the
+whole card stays clickable. Icons are Font Awesome classes or images from pix directories as
+`component:name` (usually SVG, they keep their own colours); options without an icon get an empty
+box. The title must say everything, screen readers ignore icons.
 
 ### Yes or No
 
@@ -698,7 +494,8 @@ takes `1`, `yes` or `Yes` and `0`, `no` or `No`, and an empty cell leaves the an
 
 Attributes are the usual HTML attributes of each element, like `maxlength`, `min`, `rows` or
 `placeholder`. Unknown ones are ignored with a debugging message. Text-like inputs also accept
-`width` with `small`, `medium` or `full`.
+`width` with `auto` (the browser default size), `small`, `medium` or `full`; text inputs and autocompletes
+are `medium` by default, URLs `full`.
 Buttons accept `primary`, and `link` with `small` for minor actions inside the form such as adding or
 removing a row.
 
@@ -706,7 +503,8 @@ removing a row.
 is meant for your own validator, usually `required_if_visible` for fields that appear through display
 rules. `set_frozen(true)` shows the current value as text and ignores anything submitted; it is the
 only way to make a value unchangeable. `add_validator()`, `add_help_button()` and `set_template()` do
-what they say. Setters that affect the value throw an exception once the element was added.
+what they say; `set_template_context()` passes extra data to an overridden template as `{{#extra}}…{{/extra}}`
+(values are not escaped by the element, the template decides). Setters that affect the value throw an exception once the element was added.
 
 Never use the HTML `required` attribute on a field that can be hidden, the browser would refuse to
 submit the form because of a field the user cannot see.
@@ -777,6 +575,11 @@ something.
 
 Buttons have `set_confirm($question)`: the browser asks before the button submits, typically a reload
 button that throws away entered data such as "Remove row". There is no confirmation without JavaScript.
+`set_icon('fa-trash')` (or a pix icon `'core:t/up'`) shows only the icon, the label becomes the tooltip and the
+hidden accessible text - for small actions repeated in many rows.
+
+`section` and `collapsible` have `set_header_elements([...names])`: those child elements (usually icon buttons such
+as remove, move up and move down of a row) are rendered in the legend or summary next to the label instead of the body.
 
 For a really custom part of a page, such as an editor with a preview pane, write your own layout
 element in your plugin with its own template and ES module. The module should find its children by
@@ -825,8 +628,8 @@ anything, and `the open muform list should be fully visible` checks the result l
 
 Values of `picker` and `pickermany` depend on the panel family. The element helper removes the
 pills, opens the panel and leaves each comma separated item to the family's panel helper:
-module `<component>/<path>` is served by class `<component>\tests\muform\picker\<path with _>`
-in `<component>/tests/classes/muform/picker/`, extending `tool_mulib\tests\muform\picker\panel_base`
+module `<component>/<path>` is served by class `<component>\tests\picker\<path with _>`
+in `<component>/tests/classes/picker/`, extending `tool_mulib\tests\picker\panel_base`
 (`is_ready()`, `search()`, `pick()`, `confirm()` and `label_matches()`). Steps working with a panel
 opened outside a form use `panel_base::wait_for_panel()`.
 
@@ -969,7 +772,8 @@ completes the stage and prints the page. Hooks work with these properties:
   finishing;
 - `$this->stage` and `$this->formurl` - the current stage and its URL, set before `create_form()`.
 
-`setup_page()` sets `$PAGE` (context, URL, layout, title, heading, navigation). `submit_stage()`
+`setup_page()` sets `$PAGE` (context, URL, layout, title, heading, navigation); the page then removes
+the secondary navigation, wizards are left with Cancel. `submit_stage()`
 returns null to complete the stage and continue, or a URL to go elsewhere without completing it:
 after finishing (delete the wizard first), or `$this->formurl` to show the stage again. Values
 computed in `create_form()`, such as problems shown on a summary stage, may be kept in properties
@@ -989,7 +793,16 @@ for `submit_stage()` of the same request. Optional hooks:
   there only move to the next or previous stage and nothing is submitted;
 - `keeps_later_stages()` is for wizards editing existing data: all stages are completed from the
   start, submitting one goes to the following stage and the later ones stay completed;
-- `get_heading()` is printed above the stepper, when the page heading is not the wizard title;
+- `get_stage_descriptions()` optionally returns a few plain text words per stage saying what it is
+  about (not an instruction), shown in small letters under the labels of the vertical stepper
+  and nowhere else; longer instructions are elements of the stage form;
+- `is_draft_allowed()`, `save_draft()` and `get_draft_label()` add saving of drafts from any stage,
+  see Wizard drafts below;
+- `is_reset_allowed()` adds "Start again" to the left of the bar of locked stages: after a
+  confirmation the stored wizard is deleted and a new one starts, for wizards creating new records
+  whose locked first stage cannot be changed otherwise;
+- `get_heading()` is the name of the wizard printed above the stepper, when the page heading is not the
+  wizard title; never the stage, its label from `get_stages()` is always the heading above the form;
 - `render_page()` prints the page.
 
 ### Wizard access control
@@ -1023,15 +836,22 @@ the file), and locked: later stages depend on it, different data means starting 
 
 ### Wizard buttons
 
-Stage forms use `wizardcontinue` (submit named `submit`, "Continue") and `wizardback` (named `back`),
-the first stage has no Back:
+Stage forms put their buttons into `wizardbuttons`, a bar sticking to the bottom of the page:
+Back and the progress ("Step 2 of 5", set by the page) on the left, the other buttons
+on the right with the first submit button last. Stages use `wizardcontinue` (submit named `submit`,
+"Continue") and `wizardback` (named `back`), the first stage has no Back. The plain `buttons`
+container is for ordinary forms and dialogs, never for wizard stages:
 
 ```php
-$this->add(new buttons('buttons'));
-$this->add(new wizardcontinue(), 'buttons');
-$this->add(new wizardback(), 'buttons');
-$this->add(new cancel(), 'buttons');
+$this->add(new wizardbuttons());
+$this->add(new wizardcontinue(), wizardbuttons::NAME);
+$this->add(new wizardback(), wizardbuttons::NAME);
+$this->add(new cancel(), wizardbuttons::NAME);
 ```
+
+Every action is in the bar only once - a last stage puts its final submit buttons there, its
+content only shows information (no second copy of the buttons, no edit buttons per section,
+the stepper is the way back).
 
 Back must not lose what the user entered, and the wizard never stores data that were not validated.
 So when nothing was changed in the browser Back reloads the form and the wizard goes to the
@@ -1040,19 +860,49 @@ stage is stored and completed, then the wizard goes back. Invalid values keep th
 The browser picks the way, the server only sees a reload or a submission, so it cannot be made to
 store unvalidated data. Without JavaScript Back always reloads.
 
+Steps of the stepper work the same way: in browsers with JavaScript a click on an earlier step
+presses Back, a click on a later step presses Continue, both with the step name in
+`wizard::TARGET_PARAM`. The page then opens that step instead of the previous or next one, a later
+step only when it is reachable (otherwise the first stage that is not completed). Invalid values
+keep the user on the stage, so steps never ask about unsaved changes. Without JavaScript, or when
+the stage has no matching button, steps are plain links.
+
 Use `new wizardback(validate: false)` on a last stage whose submission finishes the wizard, there
 Back never stores anything. A form counts as changed also when it was rendered from submitted data,
 for example after a failed validation, or after `$form->set_changed(true)`.
 
 `reload_stage()` of `wizard_page` only changes `$this->state`, for example adds a row with the typed
 values. The page stores the changed state and marks the stage as changed (`wizard::mark_changed()`),
-so Back validates it and leaving the stage asks for confirmation; the mark is forgotten when the
-stage is completed.
+so Back validates it; the mark is forgotten when the stage is completed.
 
-Cancel and the final submit delete the row. The stepper is
+Cancel and the final submit delete the row. A page URL with the id of a wizard that no longer
+exists (finished or cancelled, typically opened with the browser Back button) redirects to
+`get_return_url()` with a warning instead of starting an empty wizard. Every stage has its own URL (requests without the stage
+parameter are redirected), so the browser Back button opens the previous stage. Pages restored by the browser
+Back and Forward buttons from the back/forward cache are reloaded, so they show the stage with the
+current data and working buttons; ordinary forms only enable the buttons disabled by the double
+submit protection again.
+
+The stepper is
 horizontal for up to 6 steps when there is room, and a sticky column left of the form in wide pages.
-With completed stages the form is marked dirty, so leaving the page asks for confirmation; stepper
-links do not ask unless the current stage was changed.
+With completed stages the form is marked dirty, so leaving the wizard (any other link) asks for
+confirmation; moving between steps never asks.
+
+### Wizard drafts
+
+Wizards creating or editing records that have a draft state may save the draft from any stage.
+`is_draft_allowed()` returns true and the page adds the draft button ("Save draft", see
+`get_draft_label()`) to the `wizardbuttons` bar of every stage. Pressing it validates the stage like
+Continue and calls `submit_stage()` with `is_saving_draft()` true - stages that finish the wizard
+must then only store their data and return null. Then `is_stage_valid()` is evaluated for all
+stages except the last one (it finishes the wizard) on the stored state, including stages not
+submitted yet with their start defaults:
+
+- all valid - `save_draft()` stores the draft, deletes the wizard and returns where to go;
+- otherwise the first invalid stage is opened with a notice asking to complete it.
+
+Choose defaults so that drafts can be saved early, required values without a default belong to
+early stages.
 
 ## Custom fields
 

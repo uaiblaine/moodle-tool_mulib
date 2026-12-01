@@ -72,6 +72,11 @@ final class button_test extends muform_testcase {
         $reload = new reload('update', 'Update');
         $this->assertSame('reload', $reload->get_role());
         $this->assertTrue($reload->is_reloading());
+
+        $buttons = new buttons('buttons');
+        $this->assertTrue($buttons->is_sticky());
+        $this->assertSame($buttons, $buttons->set_sticky(false));
+        $this->assertFalse($buttons->is_sticky());
     }
 
     public function test_wizard_buttons(): void {
@@ -92,10 +97,15 @@ final class button_test extends muform_testcase {
         $html = $this->render($form);
         $this->assertStringContainsString(
             'data-muform-element="wizardback" data-muform-component="tool_mulib" data-muform-name="back"'
-            . ' data-muform-role="reload" formnovalidate data-muform-submit-if-changed="1">',
+            . ' data-muform-role="reload" formnovalidate data-muform-submit-if-changed="1" data-muform-wizard="back">',
             $html
         );
         $this->assertStringContainsString('data-muform-element="wizardcontinue"', $html);
+        $this->assertStringContainsString('data-muform-wizard="continue"', $html);
+        // The bar has submit buttons first in HTML, Back last, no draft button unless the wizard page adds it.
+        $this->assertStringContainsString('class="muform-wizardbuttons"', $html);
+        $this->assertLessThan(strpos($html, 'name="back"'), strpos($html, 'name="submit"'));
+        $this->assertStringNotContainsString('wizarddraft', $html);
         $this->assertStringContainsString('>' . get_string('muform_continue', 'tool_mulib') . '</button>', $html);
         $this->assertStringContainsString('>' . get_string('muform_back', 'tool_mulib') . '</button>', $html);
         $this->assertStringNotContainsString('data-muform-changed', $html);
@@ -185,7 +195,7 @@ final class button_test extends muform_testcase {
             $html
         );
         $this->assertStringContainsString(
-            '<div id="fitem_id_buttons' . $suffix . '" class="mb-3 row fitem muform-buttons"'
+            '<div id="fitem_id_buttons' . $suffix . '" class="mb-3 row fitem muform-buttons muform-buttons-sticky"'
             . ' data-muform-element="buttons" data-muform-component="tool_mulib" data-muform-name="buttons">',
             $html
         );
@@ -235,7 +245,8 @@ final class button_test extends muform_testcase {
         $hook = function (muform_definition $hook): void {
             $form = $hook->form;
             $more = (new buttons('more'))
-                ->set_template('tool_mulib/muform/element/buttons-reversed');
+                ->set_template('tool_mulib/muform/element/buttons-reversed')
+                ->set_sticky(false);
             $form->add($more);
             $form->add(new submit('save', 'Save'), 'more');
             $form->add(new cancel('back', 'Back'), 'more');

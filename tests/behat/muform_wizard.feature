@@ -82,6 +82,26 @@ Feature: muform wizard helper
     Then I should see "Stage choice" in the "#muform_state" "css_element"
     And "//nav[contains(@class, 'muform-wizard-stages')]//a[normalize-space()='Summary']" "xpath_element" should not exist
 
+  Scenario: Browser Back shows the current stage and refuses finished wizards
+    Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php"
+    When I set the following muform fields:
+      | fullname | Jane Doe |
+    And I press "Continue"
+    And I set the following muform fields:
+      | colour | Green |
+    And I press "Continue"
+    Then I should see "Stage summary" in the "#muform_state" "css_element"
+    When I press the "back" button in the browser
+    Then I should see "Stage choice" in the "#muform_state" "css_element"
+    And the "Continue" "button" should be enabled
+    When I press "Continue"
+    Then I should see "Stage summary" in the "#muform_state" "css_element"
+    When I press "Finish"
+    Then I should see "Wizard finished for Jane Doe" in the "#muform_state" "css_element"
+    When I press the "back" button in the browser
+    Then I should see "This wizard is no longer available, it was finished or cancelled."
+    And I should see "Wizard cancelled" in the "#muform_state" "css_element"
+
   Scenario: Cancel deletes the state and a new wizard starts
     Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php"
     When I set the following muform fields:
@@ -151,6 +171,59 @@ Feature: muform wizard helper
     When I press "Back"
     Then I should see "Stage choice" in the "#muform_state" "css_element"
 
+  @javascript
+  Scenario: Stepper steps work like Back and Continue
+    Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php"
+    Then I should see "Step 1 of 3" in the ".muform-wizardbuttons" "css_element"
+    And I should see "Who you are" in the ".muform-wizard" "css_element"
+    And I set the following muform fields:
+      | fullname | Jane Doe |
+    And I press "Continue"
+    And I set the following muform fields:
+      | colour | Green |
+    # An earlier step validates and stores changed values like Back.
+    When I click on "Details" "link" in the ".muform-wizard-stages" "css_element"
+    Then I should see "Stage details" in the "#muform_state" "css_element"
+    And I should see "\"colour\":\"green\"" in the "#wizard_data" "css_element"
+    # A later step validates and stores the stage like Continue and opens the step when it is reachable.
+    When I set the following muform fields:
+      | fullname | John Doe |
+    And I click on "Summary" "link" in the ".muform-wizard-stages" "css_element"
+    Then I should see "Stage choice" in the "#muform_state" "css_element"
+    And I should see "\"fullname\":\"John Doe\"" in the "#wizard_data" "css_element"
+    When I press "Continue"
+    And I click on "Choice" "link" in the ".muform-wizard-stages" "css_element"
+    And I set the following muform fields:
+      | colour | Choose... |
+    # Invalid values keep the user on the stage.
+    And I click on "Summary" "link" in the ".muform-wizard-stages" "css_element"
+    Then I should see "Stage choice" in the "#muform_state" "css_element"
+    And I should see "Required" in the "[data-muform-name='colour'] .invalid-feedback" "css_element"
+    When I set the following muform fields:
+      | colour | Red |
+    And I click on "Summary" "link" in the ".muform-wizard-stages" "css_element"
+    Then I should see "John Doe likes red" in the "[data-muform-name='summary']" "css_element"
+    And I should see "Step 3 of 3" in the ".muform-wizardbuttons" "css_element"
+
+  @javascript
+  Scenario: Drafts are saved from any stage once all stages are valid
+    Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php" with parameters "draft=1"
+    When I set the following muform fields:
+      | fullname | Jane Doe |
+    And I press "Save draft"
+    # The choice stage has no default, the draft cannot be saved yet.
+    Then I should see "Stage choice" in the "#muform_state" "css_element"
+    And I should see "Complete this step to save the draft."
+    And I should see "\"fullname\":\"Jane Doe\"" in the "#wizard_data" "css_element"
+    When I set the following muform fields:
+      | colour | Green |
+    And I press "Continue"
+    And I click on "Details" "link" in the ".muform-wizard-stages" "css_element"
+    And I set the following muform fields:
+      | fullname | John Doe |
+    And I press "Save draft"
+    Then I should see "Draft saved for John Doe (green)" in the "#muform_state" "css_element"
+
   Scenario: A locked stage is read-only once it is completed
     Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php" with parameters "locked=1"
     When I set the following muform fields:
@@ -175,6 +248,28 @@ Feature: muform wizard helper
     When I click on "Summary" "link" in the ".muform-wizard-stages" "css_element"
     And I press "Finish"
     Then I should see "Wizard finished for Jane Doe" in the "#muform_state" "css_element"
+
+  @javascript
+  Scenario: Locked stages offer to start again
+    Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php" with parameters "locked=1"
+    Then "Start again" "button" should not exist
+    When I set the following muform fields:
+      | fullname | Jane Doe |
+    And I press "Continue"
+    And I set the following muform fields:
+      | colour | Green |
+    And I press "Continue"
+    And I click on "Details" "link" in the ".muform-wizard-stages" "css_element"
+    Then "Back" "button" should not exist
+    When I press "Start again"
+    And I click on "Cancel" "button" in the ".modal-dialog" "css_element"
+    Then I should see "Stage details" in the "#muform_state" "css_element"
+    And I should see "Jane Doe" in the "#wizard_data" "css_element"
+    When I press "Start again"
+    And I click on "Yes" "button" in the ".modal-dialog" "css_element"
+    Then I should see "Stage details" in the "#muform_state" "css_element"
+    And I should see "{}" in the "#wizard_data" "css_element"
+    And "input[name='fullname']" "css_element" should exist
 
   Scenario: An unavailable wizard is deleted with a notification
     Given I am on fixture page "/admin/tool/mulib/tests/behat/fixtures/muform_wizard.php"

@@ -34,6 +34,7 @@ function setModuleLoader(loader) {
   loadModule = loader;
 }
 __name(setModuleLoader, "setModuleLoader");
+const WIZARD_TARGET = "wizardstage";
 const COLLAPSIBLE_SELECTOR = "details.muform-collapsible";
 async function initForm(form) {
   const existing = forms.get(form);
@@ -71,6 +72,8 @@ class MuForm {
   submitAttempted = false;
   /** True once a submission left the browser, every later submit event is refused. */
   submitting = false;
+  /** Submit buttons disabled by the double submit protection. */
+  disabledButtons = [];
   /** Change checker from core, when available. */
   changechecker;
   /** The user changed a value since the page was loaded. */
@@ -107,6 +110,7 @@ class MuForm {
     this.form.addEventListener("muform:change", (event) => this.onChange(event.detail));
     this.form.addEventListener("submit", (event) => this.onSubmit(event));
     this.form.addEventListener("keydown", (event) => this.onKeyDown(event));
+    window.addEventListener("pageshow", (event) => this.onPageShow(event));
     if (this.form.dataset.muformHasErrors === "1") {
       this.focusFirstError();
     }
@@ -223,14 +227,33 @@ class MuForm {
     this.changechecker?.markFormAsDirty(this.form);
   }
   /**
-   * Moving between wizard stages keeps the completed ones, so it asks only when
-   * the user changed the current stage, which would be lost.
+   * Steps of the wizard stepper work like the Back and Continue buttons of the stage:
+   * an earlier step goes back (changed values are validated and kept), a later step continues
+   * (the stage is validated and stored), the server then opens the clicked step when it is reachable.
+   * Invalid values keep the user on the stage, nothing is lost and the browser never asks.
+   * Without a matching button the link is followed, asking only when the stage was changed.
    */
   watchWizardNav() {
     const nav = this.form.closest(".muform-wizard")?.querySelector("[data-muform-wizard-nav]");
     nav?.addEventListener("click", (event) => {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const stage = link.dataset.muformWizardStage;
+      const kind = link.dataset.muformWizardDirection === "forward" ? "continue" : "back";
+      const button = this.form.querySelector(`button[data-muform-wizard="${kind}"]:not([disabled])`);
+      if (stage && button && !this.submitting) {
+        event.preventDefault();
+        const target = document.createElement("input");
+        target.type = "hidden";
+        target.name = WIZARD_TARGET;
+        target.value = stage;
+        this.form.append(target);
+        this.form.requestSubmit(button);
+        if (!this.submitting) {
+          target.remove();
+        }
         return;
       }
       if (!this.changed) {
@@ -337,10 +360,33 @@ class MuForm {
     this.emit("submit", { form: this, role });
     this.changechecker?.markFormSubmitted(this.form);
     window.setTimeout(() => {
-      for (const button of this.form.querySelectorAll('button[type="submit"]')) {
+      for (const button of this.form.querySelectorAll('button[type="submit"]:not([disabled])')) {
         button.disabled = true;
+        this.disabledButtons.push(button);
       }
     }, 0);
+  }
+  /**
+   * The browser Back and Forward buttons may restore the page from the back/forward cache as it was
+   * when it was left, after a submission with disabled buttons. Wizards keep their state on the server,
+   * so the page is reloaded and shows the stage with the current data - a submitted stale page could
+   * overwrite newer values. Other forms keep their values only in the page, so they are made usable again.
+   *
+   * @param event the pageshow event
+   */
+  onPageShow(event) {
+    if (!event.persisted) {
+      return;
+    }
+    if (this.form.closest(".muform-wizard")) {
+      window.location.reload();
+      return;
+    }
+    this.submitting = false;
+    for (const button of this.disabledButtons) {
+      button.disabled = false;
+    }
+    this.disabledButtons = [];
   }
   /**
    * Ask for confirmation, then submit with the same button.

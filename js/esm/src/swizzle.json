@@ -1,4 +1,12 @@
 {
+  "date/input": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "date/panel": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
   "muform/autocompletemanypicker": {
     "eject": "risky",
     "wrap": "risky"
@@ -7,23 +15,19 @@
     "eject": "risky",
     "wrap": "risky"
   },
-  "muform/cohortpicker/panel": {
-    "eject": "risky",
-    "wrap": "risky"
-  },
-  "muform/datetimepicker": {
-    "eject": "risky",
-    "wrap": "risky"
-  },
-  "muform/pickerfilters": {
-    "eject": "risky",
-    "wrap": "risky"
-  },
   "muform/tagspicker": {
     "eject": "risky",
     "wrap": "risky"
   },
-  "muform/userpicker/panel": {
+  "picker/cohort/panel": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "picker/filters": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "picker/user/panel": {
     "eject": "risky",
     "wrap": "risky"
   }
