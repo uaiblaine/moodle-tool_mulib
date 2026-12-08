@@ -16,14 +16,14 @@
 
 // phpcs:disable moodle.Files.BoilerplateComment.CommentEndedTooSoon
 
-namespace tool_mulib\route\api\muform;
+namespace tool_mulib\route\api\webui\muform;
 
 use core\exception\invalid_parameter_exception;
 use core\exception\moodle_exception;
 use core\param;
 use core\router\require_login;
 use core\router\route;
-use core\router\scope\unscoped_resource;
+use core\router\scope\scopeset;
 use core\router\schema\objects\array_of_strings;
 use core\router\schema\objects\scalar_type;
 use core\router\schema\objects\schema_object;
@@ -33,6 +33,7 @@ use core\router\schema\response\payload_response;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use tool_mulib\muform\autocomplete\base;
+use tool_mulib\local\router\webui_scope;
 
 /**
  * Search endpoint of all autocomplete and autocompletemany elements.
@@ -45,6 +46,7 @@ use tool_mulib\muform\autocomplete\base;
  * @copyright   2026 Petr Skoda
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[route(path: '/webui')]
 class autocomplete {
     /**
      * Search options of a source.
@@ -74,7 +76,7 @@ class autocomplete {
         ),
         requirelogin: new require_login(requirelogin: true, autologinguest: false),
     )]
-    #[unscoped_resource]
+    #[scopeset(new webui_scope())]
     public function search(ServerRequestInterface $request, ResponseInterface $response): payload_response {
         global $PAGE;
 
