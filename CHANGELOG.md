@@ -8,7 +8,9 @@ The format of this change log follows the advice given at [Keep a CHANGELOG](htt
 
 ### Added
 
+- file_util::validate_zip() checking unpacked size and number of files of uploaded zip archives before extraction
 - Behat step "I use :realusername to log in as :username" using Incognito log-in-as from tool_muloginas if available
+- Behat step "I make camp screenshot :image for :plugin plugin" updating camp registry screenshots when MUTMS_CAMP_SCREENSHOTS environment variable is set
 - Czech translation and AI-produced previews of German, French, Italian, Portuguese and Spanish translations
 - sql::rename_params() for APIs that accept only their own parameter names, for example report builder base conditions
 - sql::for_db() selecting MariaDB/MySQL or PostgreSQL (all other databases) variant of SQL fragment, optionally for an external database
@@ -54,6 +56,7 @@ The format of this change log follows the advice given at [Keep a CHANGELOG](htt
 - element::set_reload_on_change() reloading the form in browser when the value changes, for definitions built from submitted values
 - set_min_column_width() of radiocards and checkboxcards for two columns of short cards in small dialogs too
 - user_util with account status rules (suspendable, unsuspendable) and suspend() / unsuspend() helpers
+- mudb::sql_cast_char2int() casting text to 64-bit integer, use instead of $DB->sql_cast_char2int() which is 32-bit in PostgreSQL
 
 ### Changed
 
@@ -71,5 +74,7 @@ The format of this change log follows the advice given at [Keep a CHANGELOG](htt
 
 ### Fixed
 
+- special characters in notification subjects were escaped twice
 - entity_details replaces empty values with a non-breaking space to keep the row height
 - notifications table uses the same striped, hover and bordered styling as other management tables
+- caching of datetime custom profile fields failed in PostgreSQL for dates after 2038
