@@ -230,14 +230,13 @@ final class profilefield_cache {
     }
 
     /**
-     * Queue population of field values, meant for profile field changes in admin UI only.
+     * Request population of field values, meant for profile field changes in admin UI only.
      *
      * @param int $fieldid
      */
-    public static function queue_populate(int $fieldid): void {
-        $task = new \tool_mulib\task\profilefield_populate();
-        $task->set_custom_data(['fieldid' => $fieldid]);
-        \core\task\manager::queue_adhoc_task($task, true);
+    public static function request_field_sync(int $fieldid): void {
+        $manager = \core\di::get(\tool_mulib\mutask_manager::class);
+        $manager->process_idempotent(\tool_mulib\mutask\profilefield_populate::class, $fieldid);
     }
 
     /**
@@ -476,11 +475,13 @@ final class profilefield_cache {
             self::add_field($fieldid);
         }
 
+        $manager = \core\di::get(\tool_mulib\mutask_manager::class);
         foreach (array_keys(self::get_fields()) as $fieldid) {
             if (self::is_outdated($fieldid)) {
-                self::populate_field($fieldid, $trace);
+                $manager->queue_idempotent(\tool_mulib\mutask\profilefield_populate::class, $fieldid);
             }
         }
+        $manager->dequeue(\tool_mulib\mutask\profilefield_populate::class, null, $trace);
 
         $fieldids = array_keys(self::get_fields());
         if ($fieldids) {
@@ -528,7 +529,7 @@ final class profilefield_cache {
         \core\di::set(profilefield\fields::class, new profilefield\fields());
         $fieldid = (int)$event->objectid;
         if (self::add_field($fieldid)) {
-            self::queue_populate($fieldid);
+            self::request_field_sync($fieldid);
         }
     }
 
@@ -541,7 +542,7 @@ final class profilefield_cache {
         \core\di::set(profilefield\fields::class, new profilefield\fields());
         $fieldid = (int)$event->objectid;
         if (array_key_exists($fieldid, self::get_fields())) {
-            self::queue_populate($fieldid);
+            self::request_field_sync($fieldid);
         }
     }
 

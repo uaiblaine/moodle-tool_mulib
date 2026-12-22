@@ -4,14 +4,14 @@ Plugin versioning is derived from Moodle releases, it does not comply with the s
 
 The format of this change log follows the advice given at [Keep a CHANGELOG](https://keepachangelog.com).
 
-## [Unreleased]
+## [v5.3.2.01](https://github.com/mutms/moodle-tool_mulib/compare/v5.0.12.02...v5.3.2.01) - 2026-12-XX
 
 ### Added
 
+- mutask framework of claimed task runs with queue and history, replacing Moodle locks and bespoke adhoc tasks in MuTMS plugins, see docs/mutask.md
 - file_util::validate_zip() checking unpacked size and number of files of uploaded zip archives before extraction
 - Behat step "I use :realusername to log in as :username" using Incognito log-in-as from tool_muloginas if available
 - Behat step "I make camp screenshot :image for :plugin plugin" updating camp registry screenshots when MUTMS_CAMP_SCREENSHOTS environment variable is set
-- Czech translation and AI-produced previews of German, French, Italian, Portuguese and Spanish translations
 - sql::rename_params() for APIs that accept only their own parameter names, for example report builder base conditions
 - sql::for_db() selecting MariaDB/MySQL or PostgreSQL (all other databases) variant of SQL fragment, optionally for an external database
 - mulib::is_mutms_plugin() and mulib::MUTMS_PLUGINS list of all MuTMS plugin components
@@ -78,3 +78,4 @@ The format of this change log follows the advice given at [Keep a CHANGELOG](htt
 - entity_details replaces empty values with a non-breaking space to keep the row height
 - notifications table uses the same striped, hover and bordered styling as other management tables
 - caching of datetime custom profile fields failed in PostgreSQL for dates after 2038
+- training credits custom field element allows values up to 1000 only
